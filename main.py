@@ -1,5 +1,20 @@
-from fastapi import FastAPI, status
+from fastapi import FastAPI, status, HTTPException, Header, Depends
 from pydantic import BaseModel
+
+
+API_TOKEN = "123"
+
+
+def common_api_token(api_token: str):
+
+    if api_token != API_TOKEN:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token de autenticação inválido",
+        )
+
+    return {"api_token": api_token}
+
 
 app = FastAPI(
     title="API da aula",
@@ -14,6 +29,7 @@ app = FastAPI(
         "name": "Apache 2.0",
         "url": "https://www.apache.org/licenses/LICENSE-2.0.html",
     },
+    dependencies=[Depends(common_api_token)],
 )
 
 
@@ -63,5 +79,23 @@ def soma_formato2(numero1: int, numero2: int) -> Resultado:
     status_code=status.HTTP_200_OK,
 )
 def soma_formato3(numeros: Numeros):
+
     total = numeros.numero1 + numeros.numero2
     return {"resultado": total}
+
+
+@app.post(
+    "/divisao",
+    tags=["Operações Matemáticas"],
+    status_code=status.HTTP_200_OK,
+    response_model=Resultado,
+)
+def divisao(numeros: Numeros):
+
+    if numeros.numero2 == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é permitido realizar divisão por zero",
+        )
+
+    return {"resultado": numeros.numero1 / numeros.numero2}
