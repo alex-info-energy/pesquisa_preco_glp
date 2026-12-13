@@ -91,7 +91,7 @@ class AnoGLP(int, Enum):
     ano_2026 = 2026
 
 
-@app.get("/teste")
+@app.get("///", tags=["Pesquisa de Preços de GLP por REGIÃO"])
 def hello_world():
     return {
         "mensagem": "Essa é a API de Preços de GLP. Use POST /glp/v1 para consultar preços e POST /glp/regioes/v1 para médias regionais."
