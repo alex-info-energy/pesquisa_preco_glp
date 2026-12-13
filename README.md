@@ -66,7 +66,12 @@ Os dados vêm do [Portal de Dados Abertos](https://dados.gov.br/dados/conjuntos-
 
 Os CSVs contêm preço de venda, data da coleta, região, estado, município e dados da revenda. A consulta preserva as colunas e os valores originais, incluindo campos vazios. A resposta identifica a fonte e a data de carregamento.
 
-A Groq auxilia na seleção do arquivo e na identificação das colunas. **Os preços vêm do CSV e os cálculos são feitos pelo código**, com `Decimal` e arredondamento final para duas casas decimais.
+A LLM acessada pela API Groq auxilia em duas etapas:
+
+- **Consulta de preços:** recebe os metadados dos arquivos oficiais encontrados pela aplicação e seleciona o recurso adequado ao mês e ano.
+- **Resumo regional:** recebe os nomes das colunas da base carregada e identifica região, preço de venda e unidade de medida.
+
+A aplicação valida essas escolhas, baixa os dados e calcula as estatísticas. **A LLM não cria preços nem realiza os cálculos**: os valores vêm do CSV oficial, e as contas usam `Decimal`, com arredondamento final para duas casas decimais. Consultas atendidas pelo cache dispensam a Groq; a geração do resumo regional utiliza a Groq novamente.
 
 O resumo cobre Norte, Nordeste, Centro-Oeste, Sudeste e Sul:
 
