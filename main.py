@@ -1,11 +1,19 @@
 import logging
 import os
 from enum import Enum
+from typing import Annotated, Literal
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import HTMLResponse, JSONResponse
 from groq import Groq
 from pydantic import BaseModel
+from starlette.routing import Route
+
+from docs_glp import documentacao_glp
+from glp import consultar_glp, tabela_html
+from resumo_glp import resumir_regioes, resumo_html
+from sessao_glp import COOKIE, ERRO_CONSULTA, SessaoGLP
 
 load_dotenv()
 
@@ -21,23 +29,24 @@ API_TOKEN = os.getenv("API_TOKEN", "123")
 
 def common_api_token(api_token: str):
 
-    logger.info(f"Verificando token de autenticação: {api_token}")
+    logger.info("Verificando token de autenticação")
 
     if api_token != API_TOKEN:
-        logger.warning(f"Token de autenticação inválido: {api_token}")
+        logger.warning("Token de autenticação inválido")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token de autenticação inválido",
         )
 
-    logger.info(f"Token de autenticação válido: {api_token}")
+    logger.info("Token de autenticação válido")
     return {"api_token": api_token}
 
 
 app = FastAPI(
     title="API da aula",
     summary="API desenvolvida na disciplina de Construção de APIs para IA",
-    version="0.1",
+    version="0.4.0",
+    docs_url=None,
     contact={
         "name": "Rogério Rodrigues Carvalho",
         "url": "https://github.com/rogerior/",
@@ -49,6 +58,15 @@ app = FastAPI(
     },
     dependencies=[Depends(common_api_token)],
 )
+
+
+# A documentação permanece pública, como o Swagger padrão; as operações exigem token.
+async def docs(request: Request):
+    contexto = SessaoGLP().obter(request.cookies.get(COOKIE), API_TOKEN)
+    return documentacao_glp(contexto, request.scope.get("root_path", ""))
+
+
+app.router.routes.append(Route("/docs", docs))
 
 
 class Numeros(BaseModel):
@@ -67,6 +85,30 @@ class TipoOperacao(str, Enum):
     divisao = "divisao"
 
 
+# Enum expõe as opções como listas de seleção na documentação Swagger.
+class MesGLP(str, Enum):
+    janeiro = "Janeiro"
+    fevereiro = "Fevereiro"
+    marco = "Março"
+    abril = "Abril"
+    maio = "Maio"
+    junho = "Junho"
+    julho = "Julho"
+    agosto = "Agosto"
+    setembro = "Setembro"
+    outubro = "Outubro"
+    novembro = "Novembro"
+    dezembro = "Dezembro"
+
+
+class AnoGLP(int, Enum):
+    ano_2022 = 2022
+    ano_2023 = 2023
+    ano_2024 = 2024
+    ano_2025 = 2025
+    ano_2026 = 2026
+
+
 class HistoriaInput(BaseModel):
     tema: str
 
@@ -80,37 +122,94 @@ def hello_world():
     return {"mensagem": "Hello World"}
 
 
-# Soma - Formato 1
-# http://localhost:8000/soma/v1/4/3
-@app.post(
-    "/soma/v1/{numero1}/{numero2}",
-    response_model=Resultado,
-    summary="Soma de dois números",
-    description="Esta rota realiza a soma de dois números inteiros passados como parâmetros na URL.",
-    tags=["Operações Matemáticas"],
-    status_code=status.HTTP_200_OK,
-    deprecated=True,
+# Consulta Preço GLP - v1 (substitui Soma - Formato 1 na versão 0.2.0)
+# /glp/v1?mes=Janeiro&ano=2026&api_token=TOKEN
+@app.get(
+    "/glp/v1",
+    summary="Consulta Preço GLP",
+    description=(
+        "Consulta GLP P13 de Janeiro/2022 a Outubro/2026 com apoio da Groq. "
+        "Retorna tabela HTML ou JSON reutilizável. O cache guarda o mês completo."
+    ),
+    tags=["Consulta Preço GLP"],
+    response_class=HTMLResponse,
+    responses={200: {"content": {"application/json": {}}}},
 )
-def soma(numero1: int, numero2: int):
-    logger.info(f"Realizando soma: {numero1} + {numero2}")
+def consulta_preco_glp(
+    request: Request,
+    mes: Annotated[MesGLP, Query(description="Selecione o mês da consulta.")],
+    ano: Annotated[
+        AnoGLP,
+        Query(description="Selecione o ano. Em 2026, somente janeiro a outubro."),
+    ],
+    formato: Literal["html", "json"] = "html",
+    pagina: int = Query(1, ge=1),
+    por_pagina: int = Query(100, ge=1, le=1000),
+    atualizar: bool = False,
+):
+    # O serviço mantém a validação conjunta do mês e ano (até outubro/2026).
+    dados = consultar_glp(mes.value, ano.value, atualizar)
+    inicio = (pagina - 1) * por_pagina
+    resposta = {
+        **dados,
+        "pagina": pagina,
+        "por_pagina": por_pagina,
+        "paginas": (dados["total"] + por_pagina - 1) // por_pagina,
+        "linhas": dados["linhas"][inicio : inicio + por_pagina],
+    }
+    retorno = (
+        HTMLResponse(tabela_html(resposta))
+        if formato == "html"
+        else JSONResponse(resposta)
+    )
+    # Só uma consulta concluída autoriza a média. Cache também é uma consulta válida.
+    identificador = SessaoGLP().registrar(
+        request.cookies.get(COOKIE),
+        API_TOKEN,
+        f"{ano.value}-{list(MesGLP).index(mes) + 1:02d}",
+    )
+    retorno.set_cookie(
+        COOKIE,
+        identificador,
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+    )
+    retorno.headers["X-GLP-Periodo"] = f"{ano.value}-{list(MesGLP).index(mes) + 1:02d}"
+    retorno.headers["Cache-Control"] = "no-store"
+    return retorno
 
-    total = numero1 + numero2
-    logger.info(f"Resultado da soma: {total}")
 
-    return {"resultado": total}
-
-
-# Soma - Formato 2
-# http://localhost:8000/soma/v2?numero1=3&numero2=3
-@app.post("/soma/v2", tags=["Operações Matemáticas"], status_code=status.HTTP_200_OK)
-def soma_formato2(numero1: int, numero2: int) -> Resultado:
-
-    logger.info(f"Realizando soma: {numero1} + {numero2}")
-
-    total = numero1 + numero2
-    logger.info(f"Resultado da soma: {total}")
-
-    return {"resultado": total}
+# Média de Preços por Região - v1 (substitui Soma - Formato 2 na versão 0.3.0)
+@app.get(
+    "/glp/regioes/v1",
+    summary="Média de Preços por Região",
+    description="Gera o resumo regional com apoio da Groq sobre o mês completo já "
+    "consultado em GET /glp/v1 neste navegador. Mês e ano são herdados e não podem "
+    "ser alterados aqui. Cada coleta válida tem o mesmo peso na média.",
+    tags=["Média de Preços por Região"],
+    response_class=HTMLResponse,
+    responses={200: {"content": {"application/json": {}}}},
+)
+def media_precos_regiao(
+    request: Request,
+    formato: Literal["html", "json"] = "html",
+):
+    contexto = SessaoGLP().obter(request.cookies.get(COOKIE), API_TOKEN)
+    if not contexto:
+        logger.warning("Média bloqueada: cliente sem consulta de preços anterior")
+        raise HTTPException(409, ERRO_CONSULTA)
+    if "mes" in request.query_params or "ano" in request.query_params:
+        raise HTTPException(
+            422,
+            "Mês e ano são herdados da consulta de preços e não podem ser alterados.",
+        )
+    logger.info("Média utiliza o período herdado %s", contexto["periodo"])
+    dados = resumir_regioes(contexto["mes"], contexto["ano"])
+    headers = {"Cache-Control": "no-store", "X-GLP-Periodo": contexto["periodo"]}
+    if formato == "html":
+        return HTMLResponse(resumo_html(dados), headers=headers)
+    return JSONResponse(dados, headers=headers)
 
 
 # Soma - Formato 3

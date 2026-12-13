@@ -884,11 +884,13 @@ wheels = [
 
 [[package]]
 name = "pos-t4-aula-fastapi"
-version = "0.1.0"
+version = "0.4.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi", extra = ["standard"] },
     { name = "groq" },
+    { name = "httpx" },
+    { name = "python-dotenv" },
     { name = "ruff" },
 ]
 
@@ -896,6 +898,8 @@ dependencies = [
 requires-dist = [
     { name = "fastapi", extras = ["standard"], specifier = ">=0.168.0" },
     { name = "groq", specifier = ">=1.7.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "python-dotenv", specifier = ">=1.0.0" },
     { name = "ruff", specifier = ">=0.17.7" },
 ]
 
