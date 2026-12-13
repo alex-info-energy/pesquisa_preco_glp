@@ -76,7 +76,7 @@ def resumir_regioes(mes: str, ano: int, repositorio=None) -> dict:
     logger.info("Gerando resumo regional GLP %s sobre a base armazenada", periodo)
     campos = identificar_colunas(dados["colunas"])
     grupos = {
-        sigla: {"soma": Decimal(0), "quantidade": 0, "descartados": 0}
+        sigla: {"soma": Decimal(0), "quantidade": 0, "descartados": 0, "precos": []}
         for sigla in REGIOES
     }
     sem_regiao = 0
@@ -98,23 +98,43 @@ def resumir_regioes(mes: str, ano: int, repositorio=None) -> dict:
             continue
         grupo["soma"] += preco
         grupo["quantidade"] += 1
+        grupo["precos"].append(preco)
     linhas = []
     for sigla, nome in REGIOES.items():
         grupo = grupos[sigla]
         quantidade = grupo["quantidade"]
         # Cada coleta tem peso 1. Decimal evita erros binários; arredonda apenas ao final.
-        media = (
-            (grupo["soma"] / quantidade).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
-            if quantidade
-            else None
+        estatisticas = dict.fromkeys(
+            ("media", "valor_maximo", "valor_minimo", "mediana", "desvio_padrao")
         )
+        if quantidade:
+            precos = sorted(grupo["precos"])
+            media = grupo["soma"] / quantidade
+            meio = quantidade // 2
+            mediana = (
+                precos[meio]
+                if quantidade % 2
+                else (precos[meio - 1] + precos[meio]) / 2
+            )
+            # Desvio populacional: todas as coletas válidas do período, divisor N.
+            # Usa a média não arredondada; uma única coleta produz desvio zero.
+            variancia = sum((preco - media) ** 2 for preco in precos) / quantidade
+            valores = {
+                "media": media,
+                "valor_maximo": precos[-1],
+                "valor_minimo": precos[0],
+                "mediana": mediana,
+                "desvio_padrao": variancia.sqrt(),
+            }
+            estatisticas = {
+                chave: str(valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+                for chave, valor in valores.items()
+            }
         linhas.append(
             {
                 "regiao": nome,
                 "sigla": sigla,
-                "media": str(media) if media is not None else None,
+                **estatisticas,
                 "quantidade": quantidade,
                 "descartados": grupo["descartados"],
             }
@@ -122,7 +142,7 @@ def resumir_regioes(mes: str, ano: int, repositorio=None) -> dict:
     validos = sum(linha["quantidade"] for linha in linhas)
     descartados = len(dados["linhas"]) - validos
     logger.info(
-        "Resumo GLP %s: %d registros válidos, %d descartados",
+        "Resumo GLP %s com média, extremos, mediana e desvio populacional: %d registros válidos, %d descartados",
         periodo,
         validos,
         descartados,
@@ -134,6 +154,10 @@ def resumir_regioes(mes: str, ano: int, repositorio=None) -> dict:
         "ano": ano,
         "unidade": "R$ / 13 kg",
         "metodo": "Soma dos preços de venda / quantidade de coletas válidas por região.",
+        "tipo_desvio_padrao": "populacional",
+        "metodo_estatisticas": "Máximo e mínimo dos preços válidos; mediana dos preços ordenados "
+        "(média dos dois centrais quando N é par); desvio padrão populacional = "
+        "raiz da soma dos desvios quadráticos em relação à média dividida por N.",
         "total_registros": len(dados["linhas"]),
         "registros_validos": validos,
         "registros_descartados": descartados,
@@ -147,8 +171,17 @@ def resumir_regioes(mes: str, ano: int, repositorio=None) -> dict:
 def resumo_html(dados: dict) -> str:
     linhas = "".join(
         f"<tr><td>{escape(linha['regiao'])}</td>"
-        f"<td>{linha['media'].replace('.', ',') if linha['media'] is not None else 'Sem dados'}</td>"
-        f"<td>{linha['quantidade']}</td><td>{linha['descartados']}</td></tr>"
+        + "".join(
+            f"<td>{linha[campo].replace('.', ',') if linha[campo] is not None else 'Sem dados'}</td>"
+            for campo in (
+                "media",
+                "valor_maximo",
+                "valor_minimo",
+                "mediana",
+                "desvio_padrao",
+            )
+        )
+        + f"<td>{linha['quantidade']}</td><td>{linha['descartados']}</td></tr>"
         for linha in dados["linhas"]
     )
     return (
@@ -159,10 +192,12 @@ def resumo_html(dados: dict) -> str:
         f"<h1>{escape(dados['titulo'])}</h1>"
         f"<p><label>Mês <input readonly value='{escape(dados['mes'], quote=True)}'></label> "
         f"<label>Ano <input readonly value='{dados['ano']}'></label></p>"
-        "<table><thead><tr><th>Região</th>"
-        "<th>Média (R$ / 13 kg)</th><th>Coletas válidas</th><th>Descartadas</th>"
-        f"</tr></thead><tbody>{linhas}</tbody></table>"
+        "<p>Valores em R$ / 13 kg.</p><div style='overflow-x:auto'><table><thead><tr><th>Região</th>"
+        "<th>Média</th><th>Valor máximo</th><th>Valor mínimo</th><th>Mediana</th>"
+        "<th>Desvio padrão (populacional)</th><th>Coletas válidas</th><th>Descartadas</th>"
+        f"</tr></thead><tbody>{linhas}</tbody></table></div>"
         f"<p>{escape(dados['metodo'])} Arredondamento final para dois decimais.</p>"
+        f"<p>{escape(dados['metodo_estatisticas'])}</p>"
         f"<p>Registros analisados: {dados['total_registros']}. Descartados: {dados['registros_descartados']} "
         f"(sem região reconhecida: {dados['registros_sem_regiao']}).</p>"
         f"<p>Fonte: <a href='{escape(dados['recurso']['url'], quote=True)}'>"

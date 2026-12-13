@@ -1,7 +1,20 @@
 # Histórico de versões
 
+## 0.6.0 — 12/12/2026
+
+- Acrescenta valor máximo, valor mínimo, mediana e desvio padrão populacional ao resumo regional HTML e JSON.
+- Calcula todas as estatísticas sobre as mesmas coletas válidas, com Decimal e arredondamento somente no resultado final.
+- Mantém valores nulos para regiões sem dados e desvio zero para uma única coleta.
+
+## 0.5.0 — 12/12/2026
+
+- Remove os endpoints dos grupos Operações Matemáticas e IA, seus modelos e imports exclusivos.
+- Mantém consulta GLP, média regional, sessão e integração Groq utilizada pelo GLP.
+- Atualiza documentação e testes para as rotas GLP atualmente configuradas como POST.
+
 ## 0.4.0 — 12/12/2026
 
+- Atualiza o título da API e da aba do Swagger para `API preço do GLP`.
 - Exige consulta de preços bem-sucedida no mesmo cliente antes da média; sem consulta, retorna 409 com a mensagem solicitada.
 - Retira mês e ano dos parâmetros da média e herda o último período consultado; tentativas de alteração retornam 422.
 - Exibe mês e ano somente para leitura no Swagger e na tabela HTML; inclui os campos no JSON.

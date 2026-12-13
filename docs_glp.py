@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 
 def documentacao_glp(contexto, root_path=""):
     pagina = get_swagger_ui_html(
-        openapi_url=f"{root_path}/openapi.json", title="API da aula - Swagger"
+        openapi_url=f"{root_path}/openapi.json", title="API preço do GLP"
     )
     # O interceptor recebe o período confirmado pelo servidor, inclusive na resposta HTML.
     script = r"""
