@@ -1,5 +1,6 @@
 import logging
 import os
+from decimal import Decimal
 from enum import Enum
 from typing import Annotated, Literal
 
@@ -10,6 +11,8 @@ from starlette.routing import Route
 
 from docs_glp import documentacao_glp
 from glp import consultar_glp, tabela_html
+from mercado_glp import ERRO_CONSULTA as ERRO_ANALISE
+from mercado_glp import analisar_mercado, mercado_html
 from resumo_glp import resumir_regioes, resumo_html
 from sessao_glp import COOKIE, ERRO_CONSULTA, SessaoGLP
 
@@ -43,7 +46,7 @@ def common_api_token(api_token: str):
 app = FastAPI(
     title="API Preços de GLP",
     summary="API desenvolvida na disciplina de Construção de APIs para IA",
-    version="0.5.0",
+    version="0.7.1",
     docs_url=None,
     contact={
         "name": "Alexandre Silva dos Santos",
@@ -187,4 +190,57 @@ def media_precos_regiao(
     headers = {"Cache-Control": "no-store", "X-GLP-Periodo": contexto["periodo"]}
     if formato == "html":
         return HTMLResponse(resumo_html(dados), headers=headers)
+    return JSONResponse(dados, headers=headers)
+
+
+# Análise do Mercado Distribuidor de GLP - v1 (versão 0.7.0)
+@app.post(
+    "/glp/mercado/v1",
+    summary="Análise do Mercado Distribuidor de GLP",
+    description="Gera uma nova análise pela Groq sobre o período herdado da consulta de preços. "
+    "Informe preço de venda e margem desejada em reais por botijão de 13 kg. "
+    "O relatório apresenta um parágrafo por região, com estratégias condicionadas aos custos "
+    "e à validação comercial local. Preços pesquisados são de revenda, não de saída da distribuidora.",
+    tags=["Análise do Mercado Distribuidor de GLP"],
+    response_class=HTMLResponse,
+    responses={200: {"content": {"application/json": {}}}},
+)
+def analise_mercado_distribuidor(
+    request: Request,
+    preco_venda: Annotated[
+        Decimal,
+        Query(
+            gt=0,
+            le=1000000,
+            decimal_places=2,
+            description="Preço real de venda em R$ por botijão de 13 kg. Ex.: 100.00.",
+        ),
+    ],
+    margem_esperada: Annotated[
+        Decimal,
+        Query(
+            ge=0,
+            le=1000000,
+            decimal_places=2,
+            description="Ganho desejado em R$ por botijão, menor que o preço. Ex.: 20.00 (não é percentual).",
+        ),
+    ],
+    formato: Literal["html", "json"] = "html",
+):
+    contexto = SessaoGLP().obter(request.cookies.get(COOKIE), API_TOKEN)
+    if not contexto:
+        logger.warning("Análise comercial bloqueada: consulta de preços prévia ausente")
+        raise HTTPException(409, ERRO_ANALISE)
+    if "mes" in request.query_params or "ano" in request.query_params:
+        raise HTTPException(
+            422,
+            "Mês e ano são herdados da consulta de preços e não podem ser alterados.",
+        )
+    # Não registra token nem parâmetros comerciais sensíveis nos logs da aplicação.
+    dados = analisar_mercado(
+        contexto["mes"], contexto["ano"], preco_venda, margem_esperada
+    )
+    headers = {"Cache-Control": "no-store", "X-GLP-Periodo": contexto["periodo"]}
+    if formato == "html":
+        return HTMLResponse(mercado_html(dados), headers=headers)
     return JSONResponse(dados, headers=headers)

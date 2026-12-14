@@ -67,14 +67,19 @@ def identificar_colunas(colunas: list[str]) -> dict:
         ) from None
 
 
-def resumir_regioes(mes: str, ano: int, repositorio=None) -> dict:
+def resumir_regioes(
+    mes: str, ano: int, repositorio=None, *, dados=None, campos=None
+) -> dict:
     numero = validar_periodo(mes, ano)
     periodo = f"{ano}-{numero:02d}"
-    dados = (repositorio or RepositorioGLP()).obter(periodo)
+    # Permite analisar recortes da mesma leitura, sem repetir download ou seleção LLM.
+    if dados is None:
+        dados = (repositorio or RepositorioGLP()).obter(periodo)
     if not dados:
         raise HTTPException(409, ERRO_CONSULTA)
     logger.info("Gerando resumo regional GLP %s sobre a base armazenada", periodo)
-    campos = identificar_colunas(dados["colunas"])
+    if campos is None:
+        campos = identificar_colunas(dados["colunas"])
     grupos = {
         sigla: {"soma": Decimal(0), "quantidade": 0, "descartados": 0, "precos": []}
         for sigla in REGIOES

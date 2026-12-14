@@ -884,7 +884,7 @@ wheels = [
 
 [[package]]
 name = "pos-t4-aula-fastapi"
-version = "0.6.0"
+version = "0.7.1"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi", extra = ["standard"] },

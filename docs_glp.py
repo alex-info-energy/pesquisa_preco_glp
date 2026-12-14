@@ -19,7 +19,7 @@ def documentacao_glp(contexto, root_path=""):
         document.querySelectorAll('.opblock').forEach(bloco => {
             const caminho = bloco.querySelector('.opblock-summary-path');
             const corpo = bloco.querySelector('.opblock-body');
-            if (!caminho || caminho.dataset.path !== '/glp/regioes/v1' || !corpo) return;
+            if (!caminho || !['/glp/regioes/v1', '/glp/mercado/v1'].includes(caminho.dataset.path) || !corpo) return;
             let campos = corpo.querySelector('[data-periodo-glp]');
             if (!campos) {
                 campos = document.createElement('div');

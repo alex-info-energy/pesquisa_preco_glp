@@ -1,5 +1,21 @@
 # Histórico de versões
 
+## 0.7.1 — 13/12/2026
+
+- Revisa o prompt comercial para comparar, em cada região e no recorte das capitais, dispersão dos preços, preço informado e margem esperada em reais.
+- Orienta estratégias condicionadas ao posicionamento do preço e ao limite de custo necessário para manter a margem; não trata dispersão como custo nem margem como verba para desconto.
+- Explicita tratamento de margem zero, desvio zero, poucas observações e diferenças de canal comercial.
+- Identifica o prompt como versão 1.1.0 nos logs e no campo `versao_prompt` do relatório JSON.
+
+## 0.7.0 — 13/12/2026
+
+- Adiciona `POST /glp/mercado/v1`, Análise do Mercado Distribuidor de GLP, com preço de venda e margem desejada em reais por botijão.
+- Herda o período da consulta anterior no mesmo cliente e faz uma nova chamada Groq a cada análise.
+- Recalcula estatísticas do mês completo e do recorte de capitais identificadas por município e UF, sem misturar preços de revenda com preços de distribuição.
+- Publica um parágrafo por região em HTML/JSON, com evidências, limitações, fonte, identificador e data da análise.
+- Calcula preço menos margem como limite de custo para a meta, não como custo real; valida valores e estrutura da resposta LLM.
+- Mantém logs sem parâmetros comerciais e testes sem consumo de créditos Groq.
+
 ## 0.6.0 — 12/12/2026
 
 - Acrescenta valor máximo, valor mínimo, mediana e desvio padrão populacional ao resumo regional HTML e JSON.

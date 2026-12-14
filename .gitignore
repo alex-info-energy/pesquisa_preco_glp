@@ -5,3 +5,4 @@ dados/
 test_glp.py
 test_resumo_glp.py
 test_sessao_glp.py
+test_mercado_glp.py
